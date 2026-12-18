@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="vi"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>Maze Out - Tap Puzzle (web)</title>
+<style>
+html,body{margin:0;height:100%;background:#1b1f2a;color:#fff;font-family:system-ui,sans-serif;overflow:hidden;touch-action:manipulation}
+#hud{display:flex;justify-content:space-between;align-items:center;padding:10px 14px;font-size:18px;height:28px}
+#hud button{background:#3a4156;color:#fff;border:0;border-radius:8px;padding:8px 14px;font-size:16px;cursor:pointer}
+canvas{display:block;width:100%;height:calc(100% - 48px)}
+#msg{position:fixed;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;background:#000a;font-size:32px;gap:16px;text-align:center}
+#msg button{background:#59b3f2;color:#111;border:0;border-radius:10px;padding:12px 26px;font-size:20px;cursor:pointer}
+</style></head><body>
+<div id="hud"><span id="lv">Màn 1</span><span id="lives"></span><button id="re">Chơi lại</button></div>
+<canvas id="c"></canvas>
+<div id="msg"><div id="mt"></div><button id="mb"></button></div>
+<script>
+// Luật: tap mũi tên -> nếu đường thẳng từ đầu tới mép lưới trống thì bay ra; bị chặn thì rung và mất 1 mạng (3 mạng).
+// Màn là file levels/LevelNN.json (NN=01,02,...). Thêm Level06.json là có màn 6, không sửa code.
+const MAX_LIVES=3, cv=document.getElementById('c'), g=cv.getContext('2d');
+const $=id=>document.getElementById(id);
+let levels=[], idx=0, L, arrows, lives, failed, remaining, cell, ox, oy, dpr=devicePixelRatio||1;
+
+async function loadAll(){
+  for(let i=1;;i++){
+    const r=await fetch('levels/Level'+String(i).padStart(2,'0')+'.json');
+    if(!r.ok)break; levels.push(await r.json());
+  }
+}
+function expand(a){ // path điểm then chốt -> mọi ô, đuôi -> đầu
+  const p=a.path, cells=[[p[0],p[1]]];
+  for(let i=2;i<p.length;i+=2){
+    let x=p[i-2],y=p[i-1];const tx=p[i],ty=p[i+1],sx=Math.sign(tx-x),sy=Math.sign(ty-y);
+    while(x!==tx||y!==ty){x+=sx;y+=sy;cells.push([x,y]);}
+  }
+  return cells;
+}
+function dirOf(a){
+  const p=a.path;
+  if(p.length>=4)return [Math.sign(p[p.length-2]-p[p.length-4]),Math.sign(p[p.length-1]-p[p.length-3])];
+  return {up:[0,1],down:[0,-1],left:[-1,0],right:[1,0]}[a.dir]||[1,0];
+}
+function start(i){
+  idx=i; localStorage.mazeLevel=i; L=levels[i];
+  arrows=L.arrows.map(a=>({color:a.color,cells:expand(a),dir:dirOf(a),state:'idle',t:0,shake:0,dist:0}));
+  lives=MAX_LIVES;failed=false;remaining=arrows.length;$('msg').style.display='none';hud();
+}
+function hud(){$('lv').textContent='Màn '+(idx+1)+'/'+levels.length;$('lives').textContent='❤'.repeat(lives)+'♡'.repeat(MAX_LIVES-lives);}
+function occ(){const m=new Map();arrows.forEach(a=>{if(a.state==='idle')a.cells.forEach((c,k)=>m.set(c[0]+','+c[1],[a,k]));});return m;}
+function clear(a){
+  const m=occ(),h=a.cells[a.cells.length-1];let x=h[0],y=h[1],s=0;
+  for(;;){x+=a.dir[0];y+=a.dir[1];s++;
+    if(x<0||y<0||x>=L.width||y>=L.height)return s;
+    const o=m.get(x+','+y);if(!o)continue;
+    if(o[0]!==a||o[1]>=s)return 0;}
+}
+function tap(px,py){
+  if(failed)return;
+  const gx=Math.floor((px-ox)/cell),gy=L.height-1-Math.floor((py-oy)/cell);
+  let hit=null;for(const a of arrows)if(a.state==='idle'&&a.cells.some(c=>c[0]===gx&&c[1]===gy))hit=a;
+  if(!hit)return;
+  const s=clear(hit);
+  if(s){hit.state='exit';hit.dist=s+hit.cells.length+8;hit.t=0;}
+  else{hit.shake=1;lives--;hud();if(lives<=0){failed=true;show('Hết mạng!','Chơi lại',()=>start(idx));}}
+}
+function show(t,b,f){$('mt').textContent=t;$('mb').textContent=b;$('mb').onclick=f;$('msg').style.display='flex';}
+function layout(){
+  cv.width=cv.clientWidth*dpr;cv.height=cv.clientHeight*dpr;
+  const W=cv.clientWidth,H=cv.clientHeight,pad=20;
+  cell=Math.floor(Math.min((W-pad*2)/L.width,(H-pad*2)/L.height));
+  ox=(W-cell*L.width)/2;oy=(H-cell*L.height)/2;
+}
+function cx(x){return ox+(x+.5)*cell}function cy(y){return oy+(L.height-1-y+.5)*cell}
+let last=performance.now();
+function frame(now){
+  const dt=Math.min(.05,(now-last)/1000);last=now;
+  if(L){
+    for(const a of arrows){
+      if(a.shake>0)a.shake=Math.max(0,a.shake-dt*4);
+      if(a.state==='exit'){a.t+=dt*18;if(a.t>=a.dist){a.state='gone';if(--remaining===0&&!failed)won();}}
+    }
+    g.setTransform(dpr,0,0,dpr,0,0);g.clearRect(0,0,cv.clientWidth,cv.clientHeight);
+    g.fillStyle='#262c3b';
+    for(let x=0;x<L.width;x++)for(let y=0;y<L.height;y++){g.beginPath();g.arc(cx(x),cy(y),cell*.08,0,7);g.fill();}
+    arrows.forEach(draw);
+  }
+  requestAnimationFrame(frame);
+}
+function draw(a){
+  if(a.state==='gone')return;
+  // đường đi: các ô + quãng bay thêm theo hướng đầu, thân đi theo đầu
+  const pts=a.cells.map(c=>[c[0],c[1]]);
+  const n=pts.length;let path=pts.slice();
+  if(a.state==='exit'){
+    const ext=Math.ceil(a.t)+1;let h=pts[n-1];
+    for(let i=1;i<=ext;i++)path.push([h[0]+a.dir[0]*i,h[1]+a.dir[1]*i]);
+    const f=a.t%1,k=Math.floor(a.t);
+    // cắt phần đuôi k ô, nội suy phần lẻ
+    path=path.slice(k);
+    const A=path[0],B=path[1];path[0]=[A[0]+(B[0]-A[0])*f,A[1]+(B[1]-A[1])*f];
+    path=path.slice(0,path.length-1+0);
+    const e=path.length;const T=path[e-1];
+    path[e-1]=[T[0]-a.dir[0]*(1-f),T[1]-a.dir[1]*(1-f)];
+  }
+  const sh=a.shake?Math.sin(a.shake*30)*a.shake*cell*.12:0;
+  g.save();g.translate(sh,0);
+  g.strokeStyle=a.color;g.lineWidth=cell*.34;g.lineCap='round';g.lineJoin='round';
+  g.beginPath();path.forEach((p,i)=>i?g.lineTo(cx(p[0]),cy(p[1])):g.moveTo(cx(p[0]),cy(p[1])));g.stroke();
+  const h=path[path.length-1],d=a.dir,s=cell*.3,hx=cx(h[0]),hy=cy(h[1]),dx=d[0],dy=-d[1];
+  g.fillStyle=a.color;g.beginPath();
+  g.moveTo(hx+dx*s*1.1,hy+dy*s*1.1);g.lineTo(hx-dx*s*.2-dy*s,hy-dy*s*.2+dx*s);g.lineTo(hx-dx*s*.2+dy*s,hy-dy*s*.2-dx*s);g.fill();
+  g.restore();
+}
+function won(){
+  if(idx+1<levels.length)setTimeout(()=>start(idx+1),600);
+  else show('Hoàn thành tất cả màn! 🎉','Chơi lại từ màn 1',()=>start(0));
+}
+cv.addEventListener('pointerdown',e=>{const r=cv.getBoundingClientRect();tap(e.clientX-r.left,e.clientY-r.top);});
+$('re').onclick=()=>start(idx);
+addEventListener('resize',()=>L&&layout());
+loadAll().then(()=>{start(Math.min(+localStorage.mazeLevel||0,levels.length-1));layout();requestAnimationFrame(frame);});
+</script></body></html>
