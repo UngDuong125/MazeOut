@@ -18,3 +18,7 @@ Màn 1 chỉ có bảng 3x3 với 3 mũi tên thẳng, gần như không thể s
 ### 4. Nếu có thêm 1 tuần, bạn làm gì trước tiên?
 
 Em sẽ thêm các vật phẩm hỗ trợ (ví dụ gợi ý mũi tên có thể đi được), sau đó thêm màn chơi và cải thiện phần hình ảnh, âm thanh.
+
+
+## Lưu ý
+Do Unity em build APK bị lỗi và build web không xong được nên em có nhờ AI tạo trang github dựa trên logic code Unity ạ.
