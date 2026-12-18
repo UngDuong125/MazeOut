@@ -42,7 +42,7 @@ function dirOf(a){
 function start(i){
   idx=i; localStorage.mazeLevel=i; L=levels[i];
   arrows=L.arrows.map(a=>({color:a.color,cells:expand(a),dir:dirOf(a),state:'idle',t:0,shake:0,dist:0}));
-  lives=MAX_LIVES;failed=false;remaining=arrows.length;$('msg').style.display='none';hud();
+  lives=MAX_LIVES;failed=false;remaining=arrows.length;layout();$('msg').style.display='none';hud();
 }
 function hud(){$('lv').textContent='Màn '+(idx+1)+'/'+levels.length;$('lives').textContent='❤'.repeat(lives)+'♡'.repeat(MAX_LIVES-lives);}
 function occ(){const m=new Map();arrows.forEach(a=>{if(a.state==='idle')a.cells.forEach((c,k)=>m.set(c[0]+','+c[1],[a,k]));});return m;}
